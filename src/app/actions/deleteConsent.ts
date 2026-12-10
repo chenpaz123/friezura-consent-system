@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { verifyPin } from "@/app/actions/verifyPin";
 
 export interface DeleteConsentResult {
   success: boolean;
@@ -23,8 +24,9 @@ export interface DeleteConsentResult {
  * earlier in the session.
  */
 export async function deleteConsent(id: string, pin: string): Promise<DeleteConsentResult> {
-  const superAdminPin = process.env.SUPER_ADMIN_PIN;
-  if (!superAdminPin || pin !== superAdminPin) {
+  // verifyPin compares in constant time; a plain !== leaks the PIN digit by digit via timing.
+  const { isSuperAdmin } = await verifyPin(pin);
+  if (!isSuperAdmin) {
     return { success: false, error: "אין הרשאה לפעולה זו." };
   }
   if (!id) {
