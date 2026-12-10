@@ -46,6 +46,7 @@ export function PinGate({
   const [entered, setEntered] = useState("");
   const [shake, setShake] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     if (entered.length < PIN_LENGTH || verifying) return;
@@ -57,6 +58,7 @@ export function PinGate({
       if (result.valid) {
         onSuccess({ pin: entered, isSuperAdmin: result.isSuperAdmin });
       } else {
+        setLocked(!!result.locked);
         setShake(true);
         setTimeout(() => {
           if (cancelled) return;
@@ -86,6 +88,11 @@ export function PinGate({
   const card = (
     <div className="w-full max-w-xs rounded-2xl bg-white p-6 text-center shadow-xl">
       <p className="mb-4 font-semibold text-brand-900">{title}</p>
+      {locked && (
+        <p role="alert" className="-mt-2 mb-4 text-sm text-red-600">
+          יותר מדי ניסיונות שגויים. נסו שוב בעוד 15 דקות.
+        </p>
+      )}
 
       <div className={`mb-6 flex justify-center gap-3 ${shake ? "animate-pulse" : ""}`}>
         {Array.from({ length: PIN_LENGTH }).map((_, i) => (

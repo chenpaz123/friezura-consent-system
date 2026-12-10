@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test src/app/actions/verifyPin.test.ts"
+    "test": "node --test src/lib/pinTier.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
