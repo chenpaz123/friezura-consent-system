@@ -176,3 +176,47 @@ begin
     alter publication supabase_realtime add table public.admin_events;
   end if;
 end $$;
+
+-- ----------------------------------------------------------------------------
+-- pin_attempts: per-IP rate limit for staff PIN checks (verifyPin).
+--
+-- verifyPin calls begin_pin_attempt BEFORE comparing a PIN; it records the
+-- attempt and returns how many attempts this IP made in the last 15 minutes.
+-- A correct PIN deletes its own row afterwards, so only wrong (and in-flight)
+-- attempts add up. The per-IP advisory lock serializes concurrent calls, so a
+-- burst of parallel guesses can't all read a low count before any is written.
+--
+-- RLS on with no policies: only the service_role key (server side) can touch
+-- the table, and EXECUTE on the function is revoked from anon/authenticated.
+-- ----------------------------------------------------------------------------
+create table if not exists public.pin_attempts (
+  id          bigint generated always as identity primary key,
+  ip          text not null,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists pin_attempts_ip_created_at_idx on public.pin_attempts(ip, created_at desc);
+
+alter table public.pin_attempts enable row level security;
+
+create or replace function public.begin_pin_attempt(p_ip text)
+returns table (attempt_id bigint, recent_count int)
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+begin
+  perform pg_advisory_xact_lock(hashtext('pin_attempts:' || p_ip));
+  -- Keep the table small; nothing older than the window matters.
+  delete from public.pin_attempts where created_at < now() - interval '1 day';
+  insert into public.pin_attempts (ip) values (p_ip) returning id into v_id;
+  return query
+    select v_id, count(*)::int
+    from public.pin_attempts
+    where ip = p_ip and created_at > now() - interval '15 minutes';
+end;
+$$;
+
+revoke execute on function public.begin_pin_attempt(text) from public, anon, authenticated;
+grant execute on function public.begin_pin_attempt(text) to service_role;
